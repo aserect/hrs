@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HRS Online</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- signed out -->
+<section id="auth" class="auth" hidden>
+  <div class="auth-box">
+    <h1>HRS <span>Online</span></h1>
+    <p class="muted">Friends, messages and what everyone's playing, for HRSLauncher.</p>
+    <div class="tabs">
+      <button class="tab active" data-mode="in">Sign In</button>
+      <button class="tab" data-mode="up">Create Account</button>
+    </div>
+    <form id="authForm" autocomplete="on">
+      <label id="userRow" hidden>Username
+        <input id="username" maxlength="20" placeholder="3 to 20 letters, numbers or _" autocomplete="username">
+      </label>
+      <label>Email <input id="email" type="email" required autocomplete="email"></label>
+      <label>Password <input id="password" type="password" required minlength="6" autocomplete="current-password"></label>
+      <button class="primary" id="authBtn" type="submit">Sign In</button>
+      <button class="link" id="forgot" type="button">Forgot password?</button>
+      <p id="authMsg" class="msg"></p>
+    </form>
+  </div>
+</section>
+
+<!-- signed in -->
+<section id="app" class="app" hidden>
+  <nav class="side">
+    <div class="brand">HRS <span>Online</span></div>
+    <button class="nav active" data-view="friends">Friends</button>
+    <button class="nav" data-view="messages">Messages</button>
+    <button class="nav" data-view="community">Community</button>
+    <button class="nav" data-view="me">My Profile</button>
+    <div class="me-box">
+      <div id="meName" class="me-name"></div>
+      <button class="link" id="signOut">Sign out</button>
+    </div>
+  </nav>
+  <main id="main"></main>
+</section>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
