@@ -63,7 +63,9 @@ function ago(ts) {
 function statusText(st) {
   if (!st) return { text: "Offline", playing: false, online: false };
   const fresh = st.lastSeen && Date.now() - st.lastSeen.toMillis() < 3 * 60 * 1000;
-  if (fresh && st.playing) return { text: `Playing ${st.playing}` + (st.since ? ` · ${hours(Date.now() - st.since.toMillis())}` : ""), playing: true, online: true };
+  // while a game is on screen the launcher can't check in, so "playing" counts for up to 12 hours
+  const playingNow = st.playing && st.since && Date.now() - st.since.toMillis() < 12 * 3600 * 1000;
+  if (playingNow) return { text: `Playing ${st.playing}` + (st.since ? ` · ${hours(Date.now() - st.since.toMillis())}` : ""), playing: true, online: true };
   if (fresh) return { text: "Online", playing: false, online: true };
   return { text: `Last seen ${ago(st.lastSeen)}`, playing: false, online: false };
 }
