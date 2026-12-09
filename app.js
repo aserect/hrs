@@ -363,7 +363,7 @@ async function viewChat(uid) {
 // ---------- voice chat (WebRTC; HRS Online only passes the call setup, voices go device to device) ----------
 const ICE = { iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }] };
 let call = null; // { uid, name, pc, stream, stops, started }
-const callBar = el("div", { id: "callBar" });
+const callBar = el("div", { id: "callBar" }); callBar.hidden = true;
 document.body.append(callBar);
 function drawCallBar(text, buttons = []) {
   callBar.replaceChildren();
