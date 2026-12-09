@@ -275,7 +275,14 @@ function fillGames(box, snap, mine) {
         }
         g.hidden = hide; t.textContent = hide ? "Hidden" : "Shown"; t.className = "toggle" + (hide ? " off" : "");
       };
-      row.append(t);
+      const rm = el("button", { class: "danger", text: "Remove" });
+      rm.onclick = async () => {
+        if (!confirm(`Remove ${g.name} and its play history from your profile? (If it's still in HRSLauncher on a device, remove it there too, or it comes back next time that device syncs.)`)) return;
+        const acts = await getDocs(query(collection(db, "users", me.uid, "activity"), where("gameId", "==", g.id)));
+        const b = writeBatch(db); acts.forEach((a) => b.delete(a.ref)); b.delete(doc(db, "users", me.uid, "games", g.id)); await b.commit();
+        row.remove();
+      };
+      row.append(t, rm);
     }
     box.append(row);
   }
