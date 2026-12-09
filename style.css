@@ -84,3 +84,7 @@ h3 { margin: 22px 0 10px; font-size: 15px; color: var(--mut); font-weight: 600; 
   main { padding: 18px 16px; }
   .chat { height: calc(100vh - 220px); }
 }
+
+#callBar { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 10; display: flex; gap: 10px; align-items: center;
+  background: #10241a; border: 1px solid #2f7a52; color: #fff; border-radius: 14px; padding: 10px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.5); max-width: calc(100% - 32px); }
+#callBar span { font-weight: 600; margin-right: 6px; }

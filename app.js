@@ -148,6 +148,7 @@ async function start(user) {
   $("meName").textContent = me.username;
   $("auth").hidden = true; $("app").hidden = false;
   show("friends");
+  watchCalls();
 }
 
 // ---------- navigation ----------
@@ -238,6 +239,7 @@ async function viewProfile(uid) {
     el("button", { class: "link back", text: "← Friends", onclick: () => show("friends") }),
     el("div", { class: "item" }, avatar(name), el("div", { class: "grow" }, el("div", { class: "name", text: name }), status),
       el("button", { class: "primary", text: "Message", onclick: () => show("chat", uid) }),
+      el("button", { class: "secondary", text: "🎙 Voice Chat", onclick: () => startCall(uid, name) }),
       el("button", { class: "danger", text: "Remove", onclick: async () => {
         if (!confirm(`Remove ${name} from your friends?`)) return;
         const b = writeBatch(db);
@@ -355,6 +357,103 @@ function chatBox(path, title, back, canPost, mineCheck) {
 async function viewChat(uid) {
   const name = await username(uid);
   chatBox(["chats", chatId(me.uid, uid), "messages"], name, ["← Messages", () => show("messages")], "chat");
+  main.querySelector("h2").append(" ", el("button", { class: "secondary", text: "🎙 Voice Chat", onclick: () => startCall(uid, name) }));
+}
+
+// ---------- voice chat (WebRTC; HRS Online only passes the call setup, voices go device to device) ----------
+const ICE = { iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }] };
+let call = null; // { uid, name, pc, stream, stops, started }
+const callBar = el("div", { id: "callBar" });
+document.body.append(callBar);
+function drawCallBar(text, buttons = []) {
+  callBar.replaceChildren();
+  if (!text) { callBar.hidden = true; return; }
+  callBar.hidden = false;
+  callBar.append(el("span", { text }), ...buttons);
+}
+function callDoc(uid) { return doc(db, "calls", chatId(me.uid, uid)); }
+
+async function micStream() {
+  try { return await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { alert("Voice chat needs your microphone."); return null; }
+}
+function newPeer(uid, mySide, theirSide, stream) {
+  const pc = new RTCPeerConnection(ICE);
+  stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+  const audio = new Audio(); audio.autoplay = true;
+  pc.ontrack = (e) => { audio.srcObject = e.streams[0]; };
+  pc.onicecandidate = (e) => { if (e.candidate) addDoc(collection(db, "calls", chatId(me.uid, uid), mySide), { candidate: e.candidate.candidate, sdpMid: e.candidate.sdpMid, sdpMLineIndex: e.candidate.sdpMLineIndex }); };
+  pc.onconnectionstatechange = () => { if (pc.connectionState === "failed") hangUp(); };
+  const stops = [onSnapshot(collection(db, "calls", chatId(me.uid, uid), theirSide), (snap) => {
+    snap.docChanges().forEach((c) => { if (c.type === "added") { const d = c.doc.data(); pc.addIceCandidate({ candidate: d.candidate, sdpMid: d.sdpMid, sdpMLineIndex: d.sdpMLineIndex }).catch(() => {}); } });
+  })];
+  return { pc, stops, audio };
+}
+function connectedBar() {
+  const mute = el("button", { class: "secondary", text: "Mute" });
+  mute.onclick = () => { const t = call.stream.getAudioTracks()[0]; t.enabled = !t.enabled; mute.textContent = t.enabled ? "Mute" : "Unmute"; };
+  drawCallBar(`🎙 Voice chat with ${call.name}`, [mute, el("button", { class: "danger", text: "Hang Up", onclick: () => hangUp() })]);
+}
+async function startCall(uid, name) {
+  if (call) return;
+  const stream = await micStream(); if (!stream) return;
+  for (const side of ["callerCandidates", "calleeCandidates"]) {
+    const old = await getDocs(collection(db, "calls", chatId(me.uid, uid), side));
+    const b = writeBatch(db); old.forEach((d) => b.delete(d.ref)); await b.commit();
+  }
+  const { pc, stops, audio } = newPeer(uid, "callerCandidates", "calleeCandidates", stream);
+  call = { uid, name, pc, stream, stops, audio };
+  const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+  await setDoc(callDoc(uid), { from: me.uid, to: uid, state: "ringing", offer: offer.sdp, answer: null, at: serverTimestamp() });
+  drawCallBar(`Calling ${name}…`, [el("button", { class: "danger", text: "Cancel", onclick: () => hangUp() })]);
+  let answered = false;
+  const timeout = setTimeout(() => { if (!answered) hangUp(); }, 60000);
+  stops.push(onSnapshot(callDoc(uid), async (s) => {
+    const d = s.data();
+    if (!d || d.state === "ended") { clearTimeout(timeout); return hangUp(true); }
+    if (!answered && d.answer) { answered = true; clearTimeout(timeout); await pc.setRemoteDescription({ type: "answer", sdp: d.answer }); connectedBar(); }
+  }));
+}
+async function answerCall(uid, name, offerSdp) {
+  const stream = await micStream(); if (!stream) return declineCall(uid);
+  const { pc, stops, audio } = newPeer(uid, "calleeCandidates", "callerCandidates", stream);
+  call = { uid, name, pc, stream, stops, audio };
+  await pc.setRemoteDescription({ type: "offer", sdp: offerSdp });
+  const ans = await pc.createAnswer(); await pc.setLocalDescription(ans);
+  await updateDoc(callDoc(uid), { answer: ans.sdp, state: "active" });
+  connectedBar();
+  stops.push(onSnapshot(callDoc(uid), (s) => { const d = s.data(); if (!d || d.state === "ended") hangUp(true); }));
+}
+function declineCall(uid) { updateDoc(callDoc(uid), { state: "ended" }).catch(() => {}); drawCallBar(null); }
+function hangUp(remote = false) {
+  if (!call) { drawCallBar(null); return; }
+  const c = call; call = null;
+  if (!remote) updateDoc(callDoc(c.uid), { state: "ended" }).catch(() => {});
+  c.stops.forEach((f) => f()); c.pc.close(); c.stream.getTracks().forEach((t) => t.stop()); c.audio.srcObject = null;
+  drawCallBar(null);
+}
+// a friend calling you: watched for every friend while you're signed in
+let ringStops = [];
+function watchCalls() {
+  ringStops.forEach((f) => f()); ringStops = [];
+  ringStops.push(onSnapshot(collection(db, "users", me.uid, "friends"), (snap) => {
+    ringStops.slice(1).forEach((f) => f()); ringStops = ringStops.slice(0, 1);
+    snap.forEach((f) => {
+      const uid = f.id;
+      ringStops.push(onSnapshot(callDoc(uid), async (s) => {
+        const d = s.data();
+        if (!d || call) return;
+        const fresh = d.at && Date.now() - d.at.toMillis() < 45000;
+        if (d.state === "ringing" && d.to === me.uid && fresh) {
+          const name = await username(uid);
+          drawCallBar(`${name} wants to voice chat`, [
+            el("button", { class: "primary", text: "Answer", onclick: () => answerCall(uid, name, d.offer) }),
+            el("button", { class: "danger", text: "Decline", onclick: () => declineCall(uid) }),
+          ]);
+        } else if (!call && callBar.textContent.includes("wants to voice chat")) drawCallBar(null);
+      }));
+    });
+  }));
 }
 
 // ---------- community ----------
