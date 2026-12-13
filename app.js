@@ -415,6 +415,7 @@ async function startCall(uid, name) {
   }));
 }
 async function answerCall(uid, name, offerSdp) {
+  stopRinging();
   const stream = await micStream(); if (!stream) return declineCall(uid);
   const { pc, stops, audio } = newPeer(uid, "calleeCandidates", "callerCandidates", stream);
   call = { uid, name, pc, stream, stops, audio };
@@ -424,7 +425,7 @@ async function answerCall(uid, name, offerSdp) {
   connectedBar();
   stops.push(onSnapshot(callDoc(uid), (s) => { const d = s.data(); if (!d || d.state === "ended") hangUp(true); }));
 }
-function declineCall(uid) { updateDoc(callDoc(uid), { state: "ended" }).catch(() => {}); drawCallBar(null); }
+function declineCall(uid) { stopRinging(); updateDoc(callDoc(uid), { state: "ended" }).catch(() => {}); drawCallBar(null); }
 function hangUp(remote = false) {
   if (!call) { drawCallBar(null); return; }
   const c = call; call = null;
@@ -432,6 +433,50 @@ function hangUp(remote = false) {
   c.stops.forEach((f) => f()); c.pc.close(); c.stream.getTracks().forEach((t) => t.stop()); c.audio.srcObject = null;
   drawCallBar(null);
 }
+// ---------- ringing: a ringtone, plus a notification (desktop app: a system notification) ----------
+let ringing = null; // { uid, timer, ctx, note }
+function startRinging(uid, name) {
+  if (ringing && ringing.uid === uid) return;
+  stopRinging();
+  const r = { uid };
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    r.ctx = new AC();
+    const beep = () => {
+      const t = r.ctx.currentTime;
+      [0, 0.25].forEach((o) => {
+        const os = r.ctx.createOscillator(), g = r.ctx.createGain();
+        os.type = "sine"; os.frequency.value = 880;
+        g.gain.setValueAtTime(0.0001, t + o);
+        g.gain.exponentialRampToValueAtTime(0.25, t + o + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + o + 0.2);
+        os.connect(g).connect(r.ctx.destination); os.start(t + o); os.stop(t + o + 0.22);
+      });
+    };
+    beep(); r.timer = setInterval(beep, 2000);
+  } catch (e) { /* no sound available */ }
+  if (window.hrsDesktop) window.hrsDesktop.incomingCall(name);
+  else if ("Notification" in window && Notification.permission === "granted") {
+    try {
+      r.note = new Notification(`${name} is calling`, { body: "Voice chat on HRS Online", tag: "hrs-call-" + uid, requireInteraction: true });
+      r.note.onclick = () => { window.focus(); r.note.close(); };
+    } catch (e) { /* notifications not allowed here */ }
+  }
+  ringing = r;
+}
+function stopRinging() {
+  if (!ringing) return;
+  clearInterval(ringing.timer);
+  if (ringing.ctx) ringing.ctx.close().catch(() => {});
+  if (ringing.note) ringing.note.close();
+  if (window.hrsDesktop) window.hrsDesktop.callOver();
+  ringing = null;
+}
+// In a browser, ask once (on the first click) so calls can show a notification.
+if (!window.hrsDesktop && "Notification" in window && Notification.permission === "default") {
+  document.addEventListener("click", () => { Notification.requestPermission().catch(() => {}); }, { once: true });
+}
+
 // a friend calling you: watched for every friend while you're signed in
 let ringStops = [];
 function watchCalls() {
@@ -450,7 +495,11 @@ function watchCalls() {
             el("button", { class: "primary", text: "Answer", onclick: () => answerCall(uid, name, d.offer) }),
             el("button", { class: "danger", text: "Decline", onclick: () => declineCall(uid) }),
           ]);
-        } else if (!call && callBar.textContent.includes("wants to voice chat")) drawCallBar(null);
+          startRinging(uid, name);
+        } else {
+          if (ringing && ringing.uid === uid) stopRinging();
+          if (!call && callBar.textContent.includes("wants to voice chat")) drawCallBar(null);
+        }
       }));
     });
   }));
