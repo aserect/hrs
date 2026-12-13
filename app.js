@@ -183,7 +183,7 @@ function show(view, arg) {
 // ---------- downloads ----------
 const DOWNLOADS = [
   { ic: "android", name: "HRSLauncher", sub: "For Android handhelds and phones (.apk)", url: "https://github.com/aserect/HRSLauncher/releases/latest/download/HRSLauncher.apk" },
-  { ic: "windows", name: "HRS Online for Windows", sub: "Chat, community and voice chat, with call notifications", url: "https://github.com/aserect/hrs/releases/latest/download/HRS-Online-Windows-Setup.exe" },
+  { ic: "windows", name: "HRS Online for Windows", sub: "Chat, community and voice chat, with call notifications", url: "https://github.com/aserect/hrs/releases/latest/download/HRS-Online-Windows.exe" },
   { ic: "apple", name: "HRS Online for Mac", sub: "Chat, community and voice chat, with call notifications", url: "https://github.com/aserect/hrs/releases/latest/download/HRS-Online-Mac.dmg" },
 ];
 function downloadCards() {
@@ -199,7 +199,7 @@ function viewDownloads() {
     downloadCards(),
     el("h3", { text: "Installing" }),
     el("p", { class: "muted", text: "Android: open the .apk and allow installing from your browser or file manager. After that, HRSLauncher updates itself." }),
-    el("p", { class: "muted", text: "Windows: if a blue \"Windows protected your PC\" box appears, click More info, then Run anyway." }),
+    el("p", { class: "muted", text: "Windows: nothing to install, just double-click the .exe (keep it somewhere easy to find, like your Desktop). If a blue \"Windows protected your PC\" box appears, click More info, then Run anyway." }),
     el("p", { class: "muted", text: "Mac: open the .dmg and drag HRS Online into Applications. The first time, right-click the app and choose Open." }),
   );
 }
