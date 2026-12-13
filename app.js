@@ -119,6 +119,16 @@ function niceError(e) {
   return e.message || "Something went wrong.";
 }
 
+// No slurs in community chats or usernames. The database rules (noSlurs in firestore.rules) enforce
+// the same check; this one just explains why a message isn't sent.
+const SLUR_ANYWHERE = /^.*(n+i+g+g+|f+a+g+g*o+t).*$/;
+const SLUR_WORDS = /^.* (n+i+g+a+|f+a+g+(o+t+)?|d+y+k+e+|t+r+a+n+n+(y+|i+e+)|r+e+t+a+r+d+(e+d+)?|k+i+k+e+|s+p+i+c+k*|c+h+i+n+k+|g+o+o+k+|c+o+o+n+|w+e+t+b+a+c+k+|b+e+a+n+e+r+|p+a+k+i+|r+a+g+h+e+a+d+|t+o+w+e+l+h+e+a+d+|j+i+g+a+b+o+o+)s* .*$/;
+function hasSlur(t) {
+  const n = t.toLowerCase().replace(/@/g, "a").replace(/[$]/g, "s").replace(/0/g, "o").replace(/[1!|]/g, "i")
+    .replace(/3/g, "e").replace(/4/g, "a").replace(/5/g, "s").replace(/7/g, "t");
+  return SLUR_ANYWHERE.test(n.replace(/[^a-z]/g, "")) || SLUR_WORDS.test(" " + n.replace(/[^a-z]+/g, " ") + " ");
+}
+
 $("authForm").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const msg = $("authMsg"); msg.className = "msg"; msg.textContent = "";
@@ -127,6 +137,7 @@ $("authForm").addEventListener("submit", async (ev) => {
     if (mode === "in") { await signInWithEmailAndPassword(auth, email, pass); return; }
     const name = $("username").value.trim();
     if (!/^[A-Za-z0-9_]{3,20}$/.test(name)) { msg.textContent = "Username: 3 to 20 letters, numbers or _."; return; }
+    if (hasSlur(name.replace(/_/g, " "))) { msg.textContent = "That username isn't allowed. Pick another one."; return; }
     creating = true;
     const cred = await createUserWithEmailAndPassword(auth, email, pass);
     try {
@@ -400,6 +411,10 @@ function chatBox(path, title, back, canPost, mineCheck) {
   const send = async () => {
     const text = input.value.trim();
     if (!text) return;
+    if (canPost === "room" && hasSlur(text)) {
+      alert("That message has a word that isn't allowed in community chats. Change it and try again.");
+      return;
+    }
     input.value = "";
     const data = { from: me.uid, text, at: serverTimestamp() };
     if (canPost === "room") data.fromName = me.username;
